@@ -3,12 +3,21 @@
 ## Phase 2: OPEN
 No Android build, install or device test has happened.
 
+## UI overhaul (source only: not compiled or run)
+- Dark single-screen dashboard from XML resources and framework widgets; no new dependencies.
+- State pill, identity card with copy, three action buttons, collapsible colored log (300 lines).
+- Turkish locale: `textAllCaps="false"`, `Locale.ROOT` for log classification and timestamps.
+- `transport/`: `TransportLayer`, `BleTransportAdapter` (wraps BleLink), `RelayTransport` (no-op, never created), `TransportConfig` (relay off). No INTERNET permission.
+- `BleLink.kt` gained status hooks and separate stop calls; not compiled, so behaviour is unverified.
+- `core/LogLevel.java` classifies log lines and is unit tested.
+- An interrupted edit had left two UI versions mixed (layout did not match MainActivity). Reconciled and reference-checked.
+
 ## Status by level
 | Level | What is in it |
 |---|---|
 | Verified working in the app | Nothing |
 | Compiled | Java core and its tests only (JDK 21 compiler module, Bouncy Castle 1.77; not through Gradle) |
-| Unit tested | 36/36 Java checks; 3/3 Python tests (framing reference) |
+| Unit tested | 41/41 Java checks; 3/3 Python tests (framing reference) |
 | Written, not compiled or tested | All Kotlin, manifest, Gradle files |
 | Physical devices | None |
 
