@@ -12,7 +12,7 @@
 
 <br />
 
-<img src="documentation/screenshot.png" alt="PHANTOM Phase 3 UI" width="320" />
+<img src="documentation/Screenshot.png" alt="PHANTOM Phase 3 UI" width="320" />
 
 </div>
 
