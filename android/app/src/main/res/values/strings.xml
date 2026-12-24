@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PHANTOM</string>
+    <string name="wordmark">PHANTOM</string>
+    <string name="wordmark_dot">●</string>
+    <string name="state_ready">READY</string>
+    <string name="state_advertising">ADVERTISING</string>
+    <string name="state_scanning">SCANNING</string>
+    <string name="state_connecting">CONNECTING</string>
+    <string name="state_connected">CONNECTED</string>
+    <string name="state_error">ERROR</string>
+    <string name="dev_badge">DEV TEST · NO E2EE YET</string>
+    <string name="identity_title">IDENTITY</string>
+    <string name="identity_caption">Your Anonymous Identity</string>
+    <string name="keystore">KEYSTORE</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied ✓</string>
+    <string name="clear">Clear</string>
+    <string name="test_title">BLUETOOTH LINK TEST</string>
+    <string name="test_note">Unencrypted and unauthenticated. Sends random bytes only.</string>
+    <string name="be_visible">Be Visible</string>
+    <string name="visible_stop">Visible — Tap to Stop</string>
+    <string name="find_test">Find Nearby &amp; Test Link</string>
+    <string name="scanning">Scanning for PHANTOM...</string>
+    <string name="connecting">Testing link...</string>
+    <string name="test_again">Test Link Again</string>
+    <string name="stop_all">Stop All</string>
+    <string name="log_title">ACTIVITY LOG</string>
+    <string name="footer">Bluetooth-first P2P transport test · No server required</string>
+    <string name="fingerprint_copied">Fingerprint copied</string>
+    <string name="log_copied">Log copied</string>
+    <string name="need_permission">Nearby devices permission is needed. Enable it in Settings > Apps.</string>
+    <string name="no_bluetooth">Error: no Bluetooth on this device</string>
+    <string name="bluetooth_off">Bluetooth turned off; stopped</string>
+</resources>

@@ -155,6 +155,14 @@ public final class CoreTests {
         check(!Identity.verifyBinding(a.signingPublic(), b.agreementPublic(), a.binding()), "swapped static key rejected");
         check(!a.fingerprint().equals(b.fingerprint()), "identities differ");
         extra(packet, wire, a);
+        Locale before = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        check(LogLevel.of("LINK OK") == LogLevel.SUCCESS && LogLevel.of("SCANNING...") == LogLevel.INFO, "log levels ignore Turkish locale");
+        Locale.setDefault(before);
+        check(LogLevel.of("Timed out while scanning. Retry 1 in 1 s") == LogLevel.WARNING, "timeout is a warning");
+        check(LogLevel.of("Disconnected (status 8). Retry 1 in 1 s") == LogLevel.INFO, "retry is info");
+        check(LogLevel.of("Timed out. Gave up after 5 retries.") == LogLevel.ERROR, "giving up is an error");
+        check(LogLevel.of("Stopped") == LogLevel.PLAIN, "other lines are plain");
         System.out.println(passed + " checks passed");
     }
 }

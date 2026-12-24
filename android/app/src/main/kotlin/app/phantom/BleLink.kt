@@ -16,6 +16,7 @@ import app.phantom.core.Fragments
 import app.phantom.core.Packet
 import app.phantom.core.Reassembly
 import app.phantom.core.SendQueue
+import app.phantom.transport.TransportState
 import java.security.SecureRandom
 import java.util.UUID
 
@@ -49,6 +50,40 @@ class BleLink(private val context: Context, private val log: (String) -> Unit) {
     private fun packet(type: Int, payload: ByteArray) = Packet(type, bytes(16), payload, 0, 0).encode()
     private fun split(packet: ByteArray, mtu: Int) = Fragments.split(packet, random.nextInt(65536), mtu)
 
+    // ---------------- Status for the UI ----------------
+    var onStatus: (() -> Unit)? = null
+    private val notifyStatus = Runnable { onStatus?.invoke() }
+
+    /** Coalesced and posted, so observers never re-enter a GATT operation. */
+    private fun changed() {
+        main.removeCallbacks(notifyStatus)
+        main.post(notifyStatus)
+    }
+
+    private var advertising = false
+        set(value) { field = value; changed() }
+
+    /** Message of the last unrecovered failure. */
+    var lastError: String? = null
+        private set
+
+    private fun problem(message: String) {
+        lastError = message
+        changed()
+        log(message)
+    }
+
+    /** True from the moment visibility is requested until it is stopped. */
+    val isVisible get() = server != null
+    val isAdvertising get() = advertising
+    val hasIncomingLink get() = centrals.values.any { it.subscribed }
+    val clientState get() = when (stage) {
+        Stage.IDLE -> TransportState.IDLE
+        Stage.SCANNING, Stage.WAITING -> TransportState.SCANNING
+        Stage.CONNECTING, Stage.HELLO, Stage.ECHO -> TransportState.CONNECTING
+        Stage.LINKED -> TransportState.CONNECTED
+    }
+
     // ---------------- Incoming side: advertiser and GATT server ----------------
     private class Central(val device: BluetoothDevice) {
         var mtu = 23
@@ -68,9 +103,11 @@ class BleLink(private val context: Context, private val log: (String) -> Unit) {
     fun beVisible() {
         if (!debugBuild) return log("Link test is disabled in release builds")
         if (server != null) return log("Already visible")
-        if (!manager.adapter.isMultipleAdvertisementSupported) return log("This phone cannot advertise over BLE")
-        val s = manager.openGattServer(context, serverCallback) ?: return log("Cannot open GATT server")
+        lastError = null
+        if (!manager.adapter.isMultipleAdvertisementSupported) return problem("This phone cannot advertise over BLE")
+        val s = manager.openGattServer(context, serverCallback) ?: return problem("Cannot open GATT server")
         server = s
+        changed()
         val service = BluetoothGattService(SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
         service.addCharacteristic(BluetoothGattCharacteristic(RX,
             BluetoothGattCharacteristic.PROPERTY_WRITE, BluetoothGattCharacteristic.PERMISSION_WRITE))
@@ -81,13 +118,17 @@ class BleLink(private val context: Context, private val log: (String) -> Unit) {
         tx = notify
         if (!s.addService(service)) {
             stopServer()
-            log("Cannot add service")
+            problem("Cannot add service")
         }
     }
 
     private val advertiseCallback = object : AdvertiseCallback() {
-        override fun onStartSuccess(settings: AdvertiseSettings) { main.post { log("Visible to nearby PHANTOM phones") } }
-        override fun onStartFailure(code: Int) { main.post { stopServer(); log("Advertising failed: $code") } }
+        override fun onStartSuccess(settings: AdvertiseSettings) { main.post {
+                if (server == null) return@post
+                advertising = true
+                log("Visible to nearby PHANTOM phones")
+            } }
+        override fun onStartFailure(code: Int) { main.post { stopServer(); problem("Advertising failed: $code") } }
     }
 
     private val serverCallback = object : BluetoothGattServerCallback() {
@@ -98,7 +139,7 @@ class BleLink(private val context: Context, private val log: (String) -> Unit) {
                 val a = advertiser
                 if (status != BluetoothGatt.GATT_SUCCESS || a == null) {
                     stopServer()
-                    return@post log("Service setup failed: $status")
+                    return@post problem("Service setup failed: $status")
                 }
                 a.startAdvertising(
                     AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
@@ -125,7 +166,10 @@ class BleLink(private val context: Context, private val log: (String) -> Unit) {
             val ok = descriptor.uuid == CCCD && !preparedWrite && offset == 0
             val on = value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
             main.post {
-                if (ok && server != null) central(device).subscribed = on
+                if (ok && server != null) {
+                    central(device).subscribed = on
+                    changed()
+                }
                 if (responseNeeded) respond(device, requestId, ok)
             }
         }
@@ -233,6 +277,7 @@ class BleLink(private val context: Context, private val log: (String) -> Unit) {
         val c = centrals.remove(address) ?: return
         disarm(c)
         serverRx.drop(address)
+        changed()
         if (c.subscribed) log("Incoming link closed")
     }
 
@@ -241,18 +286,21 @@ class BleLink(private val context: Context, private val log: (String) -> Unit) {
         advertiser = null
         centrals.values.forEach {
             disarm(it)
-            server?.cancelConnection(it.device)
+            // Only peers that connected to us; leave our own outgoing link alone.
+            if (it.subscribed) server?.cancelConnection(it.device)
         }
         centrals.clear()
         serverRx.clear()
         server?.close()
         server = null
+        advertising = false
     }
 
     // ---------------- Outgoing side: scanner and GATT client ----------------
     private enum class Stage { IDLE, SCANNING, CONNECTING, HELLO, ECHO, LINKED, WAITING }
 
     private var stage = Stage.IDLE
+        set(value) { field = value; changed() }
     private var scanner: BluetoothLeScanner? = null
     private var gatt: BluetoothGatt? = null
     private var mtu = 23
@@ -274,12 +322,13 @@ class BleLink(private val context: Context, private val log: (String) -> Unit) {
     fun findAndTest() {
         if (!debugBuild) return log("Link test is disabled in release builds")
         resetClient()
+        lastError = null
         reconnects = 0
         startScan()
     }
 
     private fun startScan() {
-        val s = manager.adapter.bluetoothLeScanner ?: return log("Scanner unavailable")
+        val s = manager.adapter.bluetoothLeScanner ?: return problem("Scanner unavailable")
         scanner = s
         stage = Stage.SCANNING
         s.startScan(
@@ -444,7 +493,7 @@ class BleLink(private val context: Context, private val log: (String) -> Unit) {
 
     private fun fail(reason: String) {
         resetClient()
-        if (reconnects >= MAX_RECONNECTS) return log("$reason. Gave up after $MAX_RECONNECTS retries.")
+        if (reconnects >= MAX_RECONNECTS) return problem("$reason. Gave up after $MAX_RECONNECTS retries.")
         val delay = 1000L shl reconnects
         reconnects++
         stage = Stage.WAITING
@@ -452,7 +501,12 @@ class BleLink(private val context: Context, private val log: (String) -> Unit) {
         main.postDelayed(reconnect, delay)
     }
 
+    fun stopVisible() = stopServer()
+
+    fun stopDiscovery() = resetClient()
+
     fun stop() {
+        lastError = null
         resetClient()
         stopServer()
     }

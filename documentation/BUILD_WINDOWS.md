@@ -19,7 +19,7 @@ In the Gradle tool window choose Execute Gradle Task and run `gradle wrapper`. K
     $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
     .\gradlew.bat --version
     .\gradlew.bat :core:check :app:assembleDebug
-Expected: "36 checks passed" and BUILD SUCCESSFUL.
+Expected: "41 checks passed" and BUILD SUCCESSFUL.
 APK: `app\build\outputs\apk\debug\app-debug.apk`
 Without the wrapper you can use Build > Generate App Bundles or APKs > Generate APKs (menu names vary by version).
 
